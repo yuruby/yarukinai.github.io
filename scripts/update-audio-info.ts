@@ -3,7 +3,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { XMLParser } from 'fast-xml-parser';
-import simpleGit from 'simple-git';
+import { simpleGit } from 'simple-git';
 
 const git = simpleGit();
 
@@ -71,7 +71,7 @@ function extractAudioInfo(item: RSSItem): AudioInfo {
 function extractEpisodeNumber(filePath: string): number {
   const fileName = path.basename(filePath);
   const match = fileName.match(/(\d+)\.md$/);
-  if (!match) {
+  if (!match || !match[1]) {
     throw new Error(`Could not extract episode number from file: ${fileName}`);
   }
   return parseInt(match[1], 10);
@@ -108,7 +108,7 @@ async function getLatestEpisodeNumber(): Promise<number> {
       .filter(file => file.endsWith('.md'))
       .map(file => {
         const match = file.match(/(\d+)\.md$/);
-        return match ? parseInt(match[1], 10) : 0;
+        return match ? parseInt(match[1] ?? '0', 10) : 0;
       })
       .filter(num => num > 0);
     

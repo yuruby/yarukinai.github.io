@@ -4,7 +4,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { format, nextMonday } from 'date-fns';
 import { ja } from 'date-fns/locale';
-import simpleGit from 'simple-git';
+import { simpleGit } from 'simple-git';
 
 const git = simpleGit();
 
@@ -19,8 +19,8 @@ interface EpisodeData {
 }
 
 interface CliOptions {
-  actors?: string;
-  title?: string;
+  actors?: string | undefined;
+  title?: string | undefined;
   listActors?: boolean;
   help?: boolean;
 }
@@ -29,7 +29,7 @@ interface ActorConfig {
   [key: string]: {
     image_url: string;
     name: string;
-    url?: string;
+    url?: string | undefined;
   };
 }
 
@@ -67,22 +67,30 @@ async function loadActorsConfig(): Promise<ActorConfig> {
     }
     
     const actorsSection = actorsMatch[1];
+    if (!actorsSection) {
+      throw new Error('No actors section found in _config.yml');
+    }
     const actors: ActorConfig = {};
     
     const actorMatches = actorsSection.matchAll(/^  (\w+):\s*\n((?:    [^\n]*\n?)*)/gm);
     for (const match of actorMatches) {
       const actorId = match[1];
       const actorData = match[2];
+      if (!actorId || !actorData) {
+        continue;
+      }
       
       const imageMatch = actorData.match(/^\s*image_url:\s*(.+)$/m);
       const nameMatch = actorData.match(/^\s*name:\s*(.+)$/m);
       const urlMatch = actorData.match(/^\s*url:\s*(.+)$/m);
       
-      if (imageMatch && nameMatch) {
+      const imageUrl = imageMatch?.[1]?.trim();
+      const name = nameMatch?.[1]?.trim();
+      if (imageUrl && name) {
         actors[actorId] = {
-          image_url: imageMatch[1].trim(),
-          name: nameMatch[1].trim(),
-          url: urlMatch ? urlMatch[1].trim() : undefined
+          image_url: imageUrl,
+          name: name,
+          url: urlMatch?.[1]?.trim()
         };
       }
     }
@@ -100,8 +108,8 @@ async function validateActors(actorIds: string[], availableActors: ActorConfig):
   if (invalidActors.length > 0) {
     console.error(`❌ Invalid actor IDs: ${invalidActors.join(', ')}`);
     console.log('\nAvailable actors:');
-    Object.keys(availableActors).forEach(id => {
-      console.log(`  - ${id} (${availableActors[id].name})`);
+    Object.entries(availableActors).forEach(([id, actor]) => {
+      console.log(`  - ${id} (${actor.name})`);
     });
     process.exit(1);
   }
@@ -116,7 +124,7 @@ async function getLatestEpisodeNumber(): Promise<number> {
       .filter(file => file.endsWith('.md'))
       .map(file => {
         const match = file.match(/(\d+)\.md$/);
-        return match ? parseInt(match[1], 10) : 0;
+        return match ? parseInt(match[1] ?? '0', 10) : 0;
       })
       .filter(num => num > 0);
     
@@ -253,7 +261,7 @@ function parseCommandLineArgs(): CliOptions {
       options.listActors = true;
     } else if (arg === '--help' || arg === '-h') {
       options.help = true;
-    } else if (!arg.startsWith('-') && !options.title) {
+    } else if (arg && !arg.startsWith('-') && !options.title) {
       // Backward compatibility: first non-flag argument is title
       options.title = arg;
     }
